@@ -1,0 +1,6 @@
+{
+  "name": "ระบบเช็คชื่อด้วย Dynamic QR Code",
+  "description": "ระบบเช็คชื่อนักศึกษาด้วย Dynamic QR Code สำหรับอาจารย์และนักศึกษาในการตรวจสอบการเข้าชั้นเรียนอย่างปลอดภัยและรวดเร็ว",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

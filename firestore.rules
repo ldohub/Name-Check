@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isTeacher() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "teacher";
+    }
+
+    // Validation helper for User Profile
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 200
+        && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && data.domain is string && data.domain.size() <= 100
+        && data.role is string && (data.role == "teacher" || data.role == "student" || data.role == "blocked")
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.lastLoginAt is timestamp
+        && data.uid == request.auth.uid
+        && data.email == request.auth.token.email
+        && (
+          (data.email.lower().endsWith('@bu.ac.th') && data.role == "teacher" && data.domain.lower() == "bu.ac.th") ||
+          (data.email.lower().endsWith('@bumail.net') && data.role == "student" && data.domain.lower() == "bumail.net") ||
+          (!data.email.lower().endsWith('@bu.ac.th') && !data.email.lower().endsWith('@bumail.net') && data.role == "blocked")
+        );
+    }
+
+    // Validation helper for Academic Term
+    function isValidTerm(data) {
+      return data.academicYear is string && data.academicYear.size() == 4
+        && data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 12
+        && data.label is string && data.label.size() <= 20
+        && data.isActive is bool
+        && data.ownerUid == request.auth.uid
+        && data.teacherEmail == request.auth.token.email
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation helper for Course
+    function isValidCourse(data) {
+      return data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 20
+        && data.courseName is string && data.courseName.size() >= 1 && data.courseName.size() <= 200
+        && data.termId is string && data.termId.size() <= 128
+        && data.termLabel is string && data.termLabel.size() <= 20
+        && data.ownerUid == request.auth.uid
+        && data.teacherEmail == request.auth.token.email
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation helper for Section
+    function isValidSection(data) {
+      return data.sectionName is string && data.sectionName.size() >= 1 && data.sectionName.size() <= 20
+        && data.plannedSessions is int && data.plannedSessions > 0
+        && (data.maxPoints is int || data.maxPoints is float || data.maxPoints is number) && data.maxPoints > 0.0
+        && data.scoringMode == "plannedBased"
+        && data.ownerUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ====== Collection Mappings ======
+
+    // 1. Users collection
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid) 
+        && isEmailVerified()
+        && isValidId(uid)
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().lastLoginAt == request.time;
+
+      allow update: if isOwner(uid)
+        && isEmailVerified()
+        && isValidId(uid)
+        && isValidUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastLoginAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'displayName', 'photoURL', 'domain', 'role', 'isActive']);
+    }
+
+    // 2. Academic Terms collection
+    match /academicTerms/{termId} {
+      allow read, list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isTeacher()
+        && isValidId(termId)
+        && isValidTerm(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isTeacher()
+        && isValidId(termId)
+        && isValidTerm(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isTeacher()
+        && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 3. Courses collection
+    match /courses/{courseId} {
+      allow read, list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isTeacher()
+        && isValidId(courseId)
+        && isValidCourse(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isTeacher()
+        && isValidId(courseId)
+        && isValidCourse(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isTeacher()
+        && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 4. Sections Subcollection
+    match /courses/{courseId}/sections/{sectionId} {
+      allow read, list: if isSignedIn() && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerUid == request.auth.uid;
+
+      allow create: if isTeacher()
+        && isValidId(sectionId)
+        && isValidSection(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isTeacher()
+        && isValidId(sectionId)
+        && isValidSection(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerUid == request.auth.uid;
+
+      allow delete: if isTeacher()
+        && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerUid == request.auth.uid;
+    }
+  }
+}

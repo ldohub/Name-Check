@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile with role and domain info",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Google UID of the user"
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address of the user"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the user"
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google photo URL or null"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["teacher", "student", "blocked"],
+          "description": "Role classification"
+        },
+        "domain": {
+          "type": "string",
+          "description": "Email domain extracted"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Is the user active"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last login time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "domain",
+        "isActive",
+        "createdAt",
+        "lastLoginAt"
+      ]
+    },
+    "AcademicTerm": {
+      "title": "Academic Term",
+      "description": "Represents an academic year and semester",
+      "type": "object",
+      "properties": {
+        "academicYear": {
+          "type": "string",
+          "description": "Thai or western academic year (e.g. '2568')"
+        },
+        "semester": {
+          "type": "string",
+          "description": "Term semester (e.g. '1', '2', 'Summer')"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label such as '1/2568'"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this is the active term for the teacher"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "The UID of the teacher owning this term"
+        },
+        "teacherEmail": {
+          "type": "string",
+          "description": "The email of the teacher"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["academicYear", "semester", "label", "isActive", "ownerUid", "teacherEmail", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "A course created by an academic teacher",
+      "type": "object",
+      "properties": {
+        "courseCode": {
+          "type": "string",
+          "description": "Uppercase course code (e.g. 'IT101')"
+        },
+        "courseName": {
+          "type": "string",
+          "description": "The course display name"
+        },
+        "termId": {
+          "type": "string",
+          "description": "Reference to academicTerms doc"
+        },
+        "termLabel": {
+          "type": "string",
+          "description": "Term label cache (e.g. '1/2568')"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Teacher owner UID"
+        },
+        "teacherEmail": {
+          "type": "string",
+          "description": "Teacher email"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["courseCode", "courseName", "termId", "termLabel", "ownerUid", "teacherEmail", "createdAt", "updatedAt"]
+    },
+    "Section": {
+      "title": "Section",
+      "description": "A section subclass under a course",
+      "type": "object",
+      "properties": {
+        "sectionName": {
+          "type": "string",
+          "description": "Section code (e.g., '101')"
+        },
+        "plannedSessions": {
+          "type": "integer",
+          "description": "Number of sessions planned"
+        },
+        "maxPoints": {
+          "type": "number",
+          "description": "Maximum score points for entire sessions"
+        },
+        "scoringMode": {
+          "type": "string",
+          "enum": ["plannedBased"],
+          "description": "Formula for calculations"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Teacher UID"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["sectionName", "plannedSessions", "maxPoints", "scoringMode", "ownerUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "users/{uid}": {
+      "schema": "User",
+      "description": "User profiles indexed by their Auth UID"
+    },
+    "academicTerms/{termId}": {
+      "schema": "AcademicTerm",
+      "description": "Academic terms created by teachers"
+    },
+    "courses/{courseId}": {
+      "schema": "Course",
+      "description": "Courses created by teachers"
+    },
+    "courses/{courseId}/sections/{sectionId}": {
+      "schema": "Section",
+      "description": "Information on sections within courses"
+    }
+  }
+}
